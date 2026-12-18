@@ -7,7 +7,7 @@
 <title>管理后台 · 云便签</title>
 <meta name="theme-color" content="#f6f7f9">
 <link rel="stylesheet" href="/style.css?v=20261103c">
-<link rel="stylesheet" href="/admin/admin.css?v=20261218a">
+<link rel="stylesheet" href="/admin/admin.css?v=20261218b">
 </head>
 <body class="adm-body">
 
@@ -207,7 +207,27 @@
   </div>
 </div>
 
+<!-- ============ 重置访问密码弹窗 ============ -->
+<div class="modal adm-modal adm-modal-sm" id="pwModal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="pmTitle">
+    <div class="modal-head">
+      <h2 id="pmTitle">重置访问密码</h2>
+      <button class="btn btn-icon" id="pmClose" type="button" title="关闭">✕</button>
+    </div>
+    <p class="adm-desc" id="pmDesc"></p>
+    <label class="adm-field"><span>新访问密码</span>
+      <input id="pmInput" type="password" maxlength="128" placeholder="输入新密码；留空 = 清除访问密码" autocomplete="new-password">
+    </label>
+    <p class="adm-note">访问密码只保存 SHA-256 摘要，原密码无法找回，只能重置。留空保存将清除密码，知晓链接的任何人都可打开并编辑该笔记。重置不会修改页面内容与更新时间。</p>
+    <div class="err adm-inline-err" id="pmErr"></div>
+    <div class="adm-row-foot adm-modal-foot">
+      <button class="btn" id="pmCancel" type="button">取消</button>
+      <button class="btn btn-primary" id="pmSave" type="button">保存</button>
+    </div>
+  </div>
+</div>
+
 <p class="nb-toast" id="admToast" hidden></p>
-<script src="/admin/admin.js?v=20261218a"></script>
+<script src="/admin/admin.js?v=20261218b"></script>
 </body>
 </html>

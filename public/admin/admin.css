@@ -182,6 +182,8 @@
 
 /* ---------- 详情弹窗 ---------- */
 .adm-modal .modal-card { width: 780px; max-width: 100%; }
+.adm-modal.adm-modal-sm .modal-card { width: 480px; }
+.adm-modal .adm-field input { max-width: 100%; }
 .adm-nm-meta {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px 14px;
   margin: 8px 0 14px; padding: 10px 12px;

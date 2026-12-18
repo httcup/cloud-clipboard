@@ -502,13 +502,39 @@ async function adminGet(context, rest) {
 
 async function adminPost(context, rest) {
   const { env, request } = context;
-  const [sub] = rest;
+  const [sub, a, action] = rest;
   const denied = await adminGuard(env, request);
   if (denied) return denied;
 
   let body;
   try { body = await request.json(); } catch { return json({ error: "请求体不是合法 JSON" }, 400); }
   if (!body || typeof body !== "object") return json({ error: "请求体不合法" }, 400);
+
+  // 重置 / 清除指定笔记本的访问密码（body.password 为 null 或空字符串 = 清除密码）
+  if (sub === "note" && a && action === "password") {
+    if (body.password !== null && typeof body.password !== "string") {
+      return json({ error: "password 必须是字符串或 null" }, 400);
+    }
+    const pw = typeof body.password === "string" ? body.password : "";
+    if (pw.length > 128) return json({ error: "访问密码最长 128 位" }, 400);
+    const name = decodeURIComponent(a).trim().slice(0, 64);
+    const rec = await getNotebook(env, name);
+    if (!rec) return json({ error: "笔记本不存在或已过期" }, 404);
+    const pwHash = pw ? await sha256(pw) : null;
+    const next = {
+      pages: rec.pages || [],
+      trash: normalizeTrash(rec.trash),
+      createdAt: rec.createdAt,
+      updatedAt: rec.updatedAt,
+      pwHash,
+      readOnly: !!rec.readOnly,
+      imgIds: Array.isArray(rec.imgIds) ? rec.imgIds : [],
+    };
+    // 永久笔记本不设 TTL；普通笔记本重写后重新按 30 天 TTL 计时
+    const putOpts = (await isPermanent(env, name)) ? {} : { expirationTtl: TTL };
+    await env.NOTES_KV.put("n:" + name, JSON.stringify(next), putOpts);
+    return json({ ok: true, name, hasPassword: !!pwHash });
+  }
 
   // 保存违禁词库（纯文本，一行/逗号/顿号分隔）
   if (sub === "banned") {

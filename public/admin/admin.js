@@ -18,6 +18,7 @@
     filter: "all",
     query: "",
     detailName: null,
+    pmName: null,
     busy: false,
     toastTimer: null,
   };
@@ -103,6 +104,10 @@
   /* ---------- 登录 / 退出 ---------- */
   function showLogin(initialized, msg) {
     $("adminView").hidden = true;
+    $("noteModal").hidden = true;
+    $("pwModal").hidden = true;
+    S.detailName = null;
+    S.pmName = null;
     $("loginView").hidden = false;
     $("initHint").hidden = !!initialized;
     $("loginErr").textContent = msg || "";
@@ -257,6 +262,7 @@
         el("td", null, [
           el("div", { class: "adm-acts" }, [
             el("button", { class: "btn", type: "button", text: "查看", onclick: function () { openNote(n.name); } }),
+            el("button", { class: "btn", type: "button", text: n.hasPassword ? "重置密码" : "设密码", onclick: function () { openPwReset(n.name, n.hasPassword); } }),
             el("button", { class: "btn", type: "button", text: n.permanent ? "取消永久" : "设为永久", onclick: function () { quickTogglePermanent(n.name); } }),
             el("button", { class: "btn btn-quiet", type: "button", text: "删除", onclick: function () { deleteNoteFlow(n.name, n); } }),
           ]),
@@ -355,6 +361,48 @@
   function closeNote() {
     $("noteModal").hidden = true;
     S.detailName = null;
+  }
+
+  /* ---------- 重置 / 清除访问密码 ---------- */
+  function openPwReset(name, hasPassword) {
+    S.pmName = name;
+    $("pmTitle").textContent = (hasPassword ? "重置访问密码：" : "设置访问密码：") + name;
+    $("pmDesc").textContent = hasPassword
+      ? "该笔记本当前设置了访问密码。可以为它设置一个新密码，或清除密码。"
+      : "该笔记本当前没有访问密码。可以在这里为它设置访问密码。";
+    $("pmInput").value = "";
+    $("pmErr").textContent = "";
+    $("pwModal").hidden = false;
+    try { $("pmInput").focus(); } catch (e) {}
+  }
+  function closePwReset() {
+    $("pwModal").hidden = true;
+    S.pmName = null;
+    $("pmInput").value = "";
+    $("pmErr").textContent = "";
+  }
+  function savePwReset() {
+    if (!S.pmName || S.busy) return;
+    var pw = $("pmInput").value;
+    if (pw.length > 128) { $("pmErr").textContent = "访问密码最长 128 位"; return; }
+    var name = S.pmName;
+    S.busy = true;
+    $("pmSave").disabled = true;
+    api("/api/admin/note/" + encodeURIComponent(name) + "/password", {
+      method: "POST",
+      body: { password: pw === "" ? null : pw },
+    }).then(function (r) {
+      S.busy = false;
+      $("pmSave").disabled = false;
+      closePwReset();
+      toast(r.hasPassword ? "✓ 已重置「" + name + "」的访问密码" : "✓ 已清除「" + name + "」的访问密码");
+      return loadData();
+    }).catch(function (e) {
+      S.busy = false;
+      $("pmSave").disabled = false;
+      if (e && e.status === 401) { handleErr(e); return; }
+      $("pmErr").textContent = (e && e.message) || "保存失败";
+    });
   }
 
   /* ---------- 违禁词 ---------- */
@@ -536,7 +584,18 @@
     $("nmOpen").addEventListener("click", function () { if (S.detailName) window.open("/" + encodeURIComponent(S.detailName), "_blank"); });
     $("nmCopy").addEventListener("click", function () { if (S.detailName) copyText(location.origin + "/" + encodeURIComponent(S.detailName)); });
     $("nmDelete").addEventListener("click", function () { if (S.detailName) deleteNoteFlow(S.detailName, null); });
-    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$("noteModal").hidden) closeNote(); });
+
+    $("pmClose").addEventListener("click", closePwReset);
+    $("pmCancel").addEventListener("click", closePwReset);
+    $("pmSave").addEventListener("click", savePwReset);
+    $("pmInput").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); savePwReset(); } });
+    $("pwModal").addEventListener("click", function (e) { if (e.target === this) closePwReset(); });
+
+    document.addEventListener("keydown", function (e) {
+      if (e.key !== "Escape") return;
+      if (!$("pwModal").hidden) { closePwReset(); return; }
+      if (!$("noteModal").hidden) closeNote();
+    });
   }
 
   function boot() {

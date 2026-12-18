@@ -35,7 +35,7 @@ push 到 main 分支 → GitHub Actions 自动部署（密钥：`CLOUDFLARE_API_
 入口：`https://note.139t.cn/admin`（静态页面不鉴权，所有数据接口需管理员密码）。
 
 - **概览**：笔记本/页面/字数/阅读/图片/永久笔记本/回收站/违禁词统计，最近更新列表
-- **笔记本管理**：搜索 + 筛选（永久/普通/有密码/只读）、查看任意笔记本全文（绕过访问密码）、设为/取消永久、彻底删除（连带图片与阅读数）
+- **笔记本管理**：搜索 + 筛选（永久/普通/有密码/只读）、查看任意笔记本全文（绕过访问密码）、重置/清除访问密码、设为/取消永久、彻底删除（连带图片与阅读数）
 - **违禁词库**：在线编辑 `cfg:banned`，保存后当前节点立即生效、其余节点最多 60 秒
 - **永久名单**：在线增删 `cfg:permanent`，保存时自动重写对应 `n:` / `r:` / `i:` 键的 TTL 立即生效
 - **修改密码**：浏览器本地计算 SHA-256 摘要后提交，`cfg:admin_hash` 更新后旧密码立即失效
@@ -61,6 +61,7 @@ push 到 main 分支 → GitHub Actions 自动部署（密钥：`CLOUDFLARE_API_
 | GET | `/api/admin/auth` | 探测管理员是否已初始化 / 密钥是否正确 |
 | GET | `/api/admin/notes` | 后台：全部笔记本摘要 + 统计 |
 | GET | `/api/admin/note/:name` | 后台：笔记本详情（绕过访问密码） |
+| POST | `/api/admin/note/:name/password` | 后台：重置/清除访问密码 `{password}`（空/null = 清除） |
 | DELETE | `/api/admin/note/:name` | 后台：彻底删除笔记本及图片 |
 | GET | `/api/admin/config` | 后台：违禁词文本 + 永久名单 |
 | POST | `/api/admin/banned` | 后台：保存违禁词 `{text}` |
