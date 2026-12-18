@@ -1,0 +1,28 @@
+name: 设置管理后台密码
+
+on:
+  workflow_dispatch:
+    inputs:
+      password:
+        description: "新的管理后台密码（至少 8 位；仅用于计算 SHA-256 摘要，不会保存明文）"
+        required: true
+        type: string
+
+jobs:
+  set-admin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 计算摘要并写入 cfg:admin_hash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ADMIN_PASSWORD: ${{ inputs.password }}
+        run: |
+          HASH=$(node -e "const pw=process.env.ADMIN_PASSWORD||'';if(pw.length<8){console.error('密码至少 8 位');process.exit(1)}process.stdout.write(require('crypto').createHash('sha256').update(pw).digest('hex'))")
+          npm install wrangler --no-save --no-audit --no-fund
+          npx wrangler kv key put "cfg:admin_hash" "$HASH" --binding NOTES_KV --remote
+          echo "管理员密码摘要已写入 KV 键 cfg:admin_hash"

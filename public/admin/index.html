@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>管理后台 · 云便签</title>
+<meta name="theme-color" content="#f6f7f9">
+<link rel="stylesheet" href="/style.css?v=20261103c">
+<link rel="stylesheet" href="/admin/admin.css?v=20261218a">
+</head>
+<body class="adm-body">
+
+<!-- ============ 登录 ============ -->
+<section id="loginView" class="home adm-login" hidden>
+  <div class="card">
+    <h1>🛠 管理后台</h1>
+    <p class="sub">云便签 · note.139t.cn</p>
+    <div class="row">
+      <input id="loginPw" type="password" placeholder="请输入管理员密码" autocomplete="current-password">
+      <button id="loginGo" class="btn btn-primary" type="button">登录</button>
+    </div>
+    <div class="err" id="loginErr"></div>
+
+    <div class="adm-init" id="initHint" hidden>
+      <h3>⚠️ 尚未初始化管理员密码</h3>
+      <p>首次使用请任选一种方式设置管理员密码（设置后刷新本页即可登录）：</p>
+      <ol>
+        <li><b>GitHub Actions（推荐）</b>：打开仓库 <code>httcup/cloud-clipboard</code> → Actions → 左侧「设置管理后台密码」→ Run workflow → 输入新密码（至少 8 位）→ 运行。工作流只把密码的 SHA-256 摘要写入 Cloudflare KV。</li>
+        <li><b>Cloudflare 控制台</b>：Workers &amp; Pages → KV → 命名空间 <code>NOTES_KV</code> → 添加键 <code>cfg:admin_hash</code>，值为管理员密码的 SHA-256 十六进制摘要（64 位小写）。</li>
+      </ol>
+    </div>
+
+    <p class="back-row"><a class="btn" href="/">← 返回云便签</a></p>
+  </div>
+</section>
+
+<!-- ============ 后台主体 ============ -->
+<div id="adminView" hidden>
+  <header class="adm-top">
+    <div class="adm-top-in">
+      <div class="adm-brand"><span aria-hidden="true">☁️</span> 云便签 <span class="adm-brand-sub">管理后台</span></div>
+      <nav class="adm-nav" aria-label="后台导航">
+        <button class="adm-tab is-on" type="button" data-tab="overview">概览</button>
+        <button class="adm-tab" type="button" data-tab="notes">笔记本</button>
+        <button class="adm-tab" type="button" data-tab="banned">违禁词</button>
+        <button class="adm-tab" type="button" data-tab="permanent">永久名单</button>
+        <button class="adm-tab" type="button" data-tab="settings">设置</button>
+      </nav>
+      <div class="adm-top-actions">
+        <a class="btn" href="/" target="_blank" rel="noopener">前台 ↗</a>
+        <button class="btn btn-quiet" id="logoutBtn" type="button">退出</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="adm-main">
+
+    <!-- 概览 -->
+    <section class="adm-panel" id="tab-overview">
+      <div class="adm-stats">
+        <div class="adm-stat"><span class="k">笔记本</span><strong id="stNotebooks">-</strong></div>
+        <div class="adm-stat"><span class="k">页面总数</span><strong id="stPages">-</strong></div>
+        <div class="adm-stat"><span class="k">内容字数</span><strong id="stChars">-</strong></div>
+        <div class="adm-stat"><span class="k">阅读总次数</span><strong id="stReads">-</strong></div>
+        <div class="adm-stat"><span class="k">云端图片</span><strong id="stImages">-</strong></div>
+        <div class="adm-stat"><span class="k">永久笔记本</span><strong id="stPerm">-</strong></div>
+        <div class="adm-stat"><span class="k">回收站页面</span><strong id="stTrash">-</strong></div>
+        <div class="adm-stat"><span class="k">违禁词</span><strong id="stBanned">-</strong></div>
+      </div>
+
+      <div class="adm-grid2">
+        <div class="adm-card">
+          <div class="adm-card-head">
+            <h2>最近更新</h2>
+            <button class="btn" id="refreshBtn" type="button">刷新数据</button>
+          </div>
+          <ul class="adm-recent" id="recentList"></ul>
+          <p class="nb-empty" id="recentEmpty" hidden>还没有任何笔记本</p>
+        </div>
+        <div class="adm-card">
+          <h2>运行说明</h2>
+          <ul class="adm-tips">
+            <li>普通笔记本 30 天未更新会自动清理（KV TTL）；<b>永久名单</b>里的笔记本及其图片永不清理。</li>
+            <li>管理后台可绕过访问密码查看任意笔记本内容，用于内容巡查与违规处理。</li>
+            <li>删除笔记本会同时删除其全部图片与阅读计数，<b>不可恢复</b>，请谨慎操作。</li>
+            <li>违禁词命中后，前台保存会被拒绝并提示命中词；修改词库后最多 60 秒全站生效。</li>
+            <li>管理员密码仅以 SHA-256 摘要形式保存在 KV（<code>cfg:admin_hash</code>），忘记后需重新写入新摘要。</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 笔记本管理 -->
+    <section class="adm-panel" id="tab-notes" hidden>
+      <div class="adm-toolbar">
+        <input id="noteSearch" type="search" placeholder="搜索名称或标题" autocomplete="off" aria-label="搜索笔记本">
+        <div class="adm-filters" id="noteFilters" role="group" aria-label="筛选">
+          <button class="adm-chip is-on" type="button" data-filter="all">全部</button>
+          <button class="adm-chip" type="button" data-filter="permanent">永久</button>
+          <button class="adm-chip" type="button" data-filter="normal">普通</button>
+          <button class="adm-chip" type="button" data-filter="password">有密码</button>
+          <button class="adm-chip" type="button" data-filter="readonly">只读</button>
+        </div>
+        <button class="btn" id="notesRefresh" type="button">刷新</button>
+      </div>
+      <div class="adm-table-wrap">
+        <table class="adm-table">
+          <thead>
+            <tr>
+              <th>名称 / 标题</th>
+              <th>内容</th>
+              <th class="num">阅读</th>
+              <th>更新时间</th>
+              <th>过期时间</th>
+              <th>状态</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="notesBody"></tbody>
+        </table>
+        <p class="nb-empty adm-table-empty" id="notesEmpty" hidden>没有匹配的笔记本</p>
+      </div>
+    </section>
+
+    <!-- 违禁词 -->
+    <section class="adm-panel" id="tab-banned" hidden>
+      <div class="adm-card">
+        <h2>违禁词库</h2>
+        <p class="adm-desc">一行一个词（也支持逗号、顿号分隔，不区分大小写）。保存笔记本时校验标题与正文，命中即拒绝保存并提示命中词。留空保存 = 关闭过滤。</p>
+        <textarea id="bannedText" class="adm-textarea" spellcheck="false" placeholder="一行一个违禁词……" aria-label="违禁词文本"></textarea>
+        <div class="adm-row-foot">
+          <span class="adm-count" id="bannedCount">0 个词</span>
+          <span class="adm-ok" id="bannedSaved"></span>
+          <button class="btn btn-primary" id="bannedSave" type="button">保存词库</button>
+        </div>
+        <p class="adm-note">保存在 KV 键 <code>cfg:banned</code>。保存后当前节点立即生效，其余边缘节点最多 60 秒内同步。</p>
+      </div>
+    </section>
+
+    <!-- 永久名单 -->
+    <section class="adm-panel" id="tab-permanent" hidden>
+      <div class="adm-card">
+        <h2>永久笔记本名单</h2>
+        <p class="adm-desc">名单中的笔记本及其图片、阅读计数不设过期时间，永不自动清理；其余笔记本 30 天未更新自动清理。保存时会自动重写对应 KV 键的 TTL，立即生效。</p>
+        <div class="adm-chips" id="permList"></div>
+        <p class="nb-empty" id="permEmpty" hidden>名单为空：所有笔记本都按 30 天 TTL 自动清理</p>
+        <div class="adm-add-row">
+          <input id="permInput" type="text" maxlength="64" placeholder="输入笔记本名称，如 xhxh" autocomplete="off" aria-label="要添加的笔记本名称">
+          <button class="btn" id="permAdd" type="button">＋ 添加</button>
+        </div>
+        <div class="adm-row-foot">
+          <button class="btn btn-quiet" id="permReset" type="button">恢复默认名单</button>
+          <span class="adm-ok" id="permSaved"></span>
+          <button class="btn btn-primary" id="permSave" type="button">保存名单</button>
+        </div>
+        <p class="adm-note">默认名单：<span id="permDefault"></span>（保存在 KV 键 <code>cfg:permanent</code>）。取消永久后，该笔记本重新按 30 天 TTL 计时。</p>
+      </div>
+    </section>
+
+    <!-- 设置 -->
+    <section class="adm-panel" id="tab-settings" hidden>
+      <div class="adm-card adm-narrow">
+        <h2>修改管理员密码</h2>
+        <p class="adm-desc">浏览器只在本地计算新密码的 SHA-256 摘要后提交，KV 中不保存明文密码。</p>
+        <label class="adm-field"><span>新密码</span>
+          <input id="newPw" type="password" placeholder="至少 8 位" autocomplete="new-password">
+        </label>
+        <label class="adm-field"><span>确认新密码</span>
+          <input id="newPw2" type="password" placeholder="再次输入新密码" autocomplete="new-password">
+        </label>
+        <div class="adm-row-foot">
+          <span class="err adm-inline-err" id="pwErr"></span>
+          <span class="adm-ok" id="pwSaved"></span>
+          <button class="btn btn-primary" id="pwSave" type="button">更新密码</button>
+        </div>
+      </div>
+      <div class="adm-card adm-narrow">
+        <h2>部署与配置说明</h2>
+        <ul class="adm-tips">
+          <li>KV 键一览：<code>n:&lt;名称&gt;</code> 笔记本、<code>i:&lt;id&gt;</code> 图片、<code>r:&lt;名称&gt;</code> 阅读数、<code>cfg:banned</code> 违禁词、<code>cfg:permanent</code> 永久名单、<code>cfg:admin_hash</code> 管理员密码摘要。</li>
+          <li>初始化 / 重置管理员密码：GitHub 仓库 Actions →「设置管理后台密码」→ Run workflow；或在 Cloudflare KV 控制台直接编辑 <code>cfg:admin_hash</code>（64 位小写十六进制）。</li>
+          <li>后台入口：<code>https://note.139t.cn/admin</code>。密码仅保存在当前标签页会话中，关闭标签页自动退出。</li>
+        </ul>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<!-- ============ 笔记本详情弹窗 ============ -->
+<div class="modal adm-modal" id="noteModal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="nmTitle">
+    <div class="modal-head">
+      <h2 id="nmTitle">笔记本详情</h2>
+      <button class="btn btn-icon" id="nmClose" type="button" title="关闭">✕</button>
+    </div>
+    <div class="adm-nm-meta" id="nmMeta"></div>
+    <div class="adm-nm-pages" id="nmPages"></div>
+    <p class="adm-desc" id="nmTrash" hidden></p>
+    <div class="adm-row-foot adm-modal-foot">
+      <button class="btn btn-danger" id="nmDelete" type="button">彻底删除</button>
+      <button class="btn" id="nmOpen" type="button">前台打开 ↗</button>
+      <button class="btn" id="nmCopy" type="button">复制链接</button>
+      <button class="btn btn-primary" id="nmDone" type="button">完成</button>
+    </div>
+  </div>
+</div>
+
+<p class="nb-toast" id="admToast" hidden></p>
+<script src="/admin/admin.js?v=20261218a"></script>
+</body>
+</html>
